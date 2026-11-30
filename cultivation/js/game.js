@@ -5,7 +5,7 @@ const REALMS = ['Qi Condensation', 'Foundation Establishment', 'Core Formation',
 const REALM_NEED = [100, 260, 600, 1200, 99999];
 const REALM_MULT = [1, 1.45, 2, 2.7, 3.6, 5];
 const SAVE_KEY = 'azure-dao-save-v2', OLD_SAVE_KEY = 'azure-dao-save-v1';
-function freshSave() { return { realm: 0, cult: 0, stats: { vit: 1, spi: 1, str: 1, end: 1 }, stones: 0, bosses: {}, shrines: { village: true }, lastShrine: 'village', talked: false, crystals: {}, gourdMax: 3, lost: null, day: .36, look: makeLook(), tomb: false, created: false, kills: 0, deflects: 0, deaths: 0, playTime: 0 }; }
+function freshSave() { return { realm: 0, cult: 0, stats: { vit: 1, spi: 1, str: 1, end: 1 }, stones: 0, bosses: {}, shrines: { village: true }, lastShrine: 'village', talked: false, crystals: {}, gourdMax: 3, lost: null, day: .36, look: makeLook(), npc: {}, blade: 0, tomb: false, created: false, kills: 0, deflects: 0, deaths: 0, playTime: 0 }; }
 let S = freshSave();
 function loadSave() {
   try {
@@ -48,7 +48,7 @@ const P = { pos: new V3(0, 0, 236), vel: new V3(), vy: 0, onGround: true, jumps:
 function maxHP() { return 100 + S.stats.vit * 22 + S.realm * 70; }
 function maxQi() { return 50 + S.stats.spi * 16 + S.realm * 40; }
 function maxSta() { return 80 + S.stats.end * 10 + S.realm * 12; }
-function dmgMult() { return (1 + S.stats.str * .12) * REALM_MULT[S.realm] * (S.tomb ? 1.1 : 1); }
+function dmgMult() { return (1 + S.stats.str * .12) * REALM_MULT[S.realm] * (S.tomb ? 1.1 : 1) * (1 + (S.blade || 0) * .06); }
 function baseDmg() { return 18 * dmgMult(); }
 
 /* ---------------- enemies ---------------- */
@@ -274,7 +274,7 @@ function damageEnemy(e, dmg, posture, crit) {
   if (e.hp <= 0) killEnemy(e);
 }
 function killEnemy(e) {
-  e.dead = true; e.deadT = 0; e.state = 'dead'; S.kills++; if (e.ind) { removeInd(e.ind); e.ind = null; } if (P.lock === e) P.lock = null; const b = ebars.get(e); if (b) { b.remove(); ebars.delete(e); }
+  e.dead = true; e.deadT = 0; e.state = 'dead'; S.kills++; { const gq = S.npc && S.npc.gu; if (gq && gq.q === 'active' && ['wolf', 'fox', 'frostwolf'].includes(e.type)) { gq.n++; logMsg(`Old Gu's favour: ${Math.min(gq.n, 5)}/5 wolves`); } } if (e.ind) { removeInd(e.ind); e.ind = null; } if (P.lock === e) P.lock = null; const b = ebars.get(e); if (b) { b.remove(); ebars.delete(e); }
   const st = Math.round(e.d.stones * (e.boss ? 1 : e.lvl)); S.stones += st; gainCult(e.boss ? e.d.cult : Math.round(e.d.cult * e.lvl)); logMsg(`+${st} spirit stones`);
   if (e.boss) {
     S.bosses[e.d.id] = true; hideBoss(); SFX.gong(); flashWhite(.8); pillarFx(e.pos.x, e.pos.y, e.pos.z, 0xffe7a3, 3, 3);
@@ -319,7 +319,7 @@ function updateLost() {
 function findInteract() {
   let best = null, bd = 3.6;
   for (const s of SHRINES) { const d = Math.hypot(P.pos.x - s.x, P.pos.z - s.z); if (d < bd + .8) { bd = d; best = { type: 'shrine', s, label: S.shrines[s.id] ? 'Rest at Lotus Shrine' : 'Awaken Lotus Shrine' }; } }
-  for (const n of NPCS) { const d = Math.hypot(P.pos.x - n.x, P.pos.z - n.z); if (d < bd) { bd = d; best = { type: 'npc', n, label: 'Speak with ' + n.name }; } }
+  for (const n of NPCS) { const d = Math.hypot(P.pos.x - n.x, P.pos.z - n.z); if (d < bd) { bd = d; best = { type: 'npc', n, label: 'Speak with ' + n.name + (n.title ? ' · ' + n.title : '') }; } }
   for (const h of herbs) { if (!h.alive) continue; const d = Math.hypot(P.pos.x - h.x, P.pos.z - h.z); if (d < bd && Math.abs(P.pos.y - h.y) < 3) { bd = d; best = { type: 'herb', h, label: 'Gather spirit herb' }; } }
   for (const c of crystals) { if (S.crystals[c.id]) continue; const d = Math.hypot(P.pos.x - c.x, P.pos.z - c.z); if (d < 4 && Math.abs(P.pos.y - c.y) < 4) best = { type: 'crystal', c, label: 'Absorb qi crystal' }; }
   if (!S.tomb && Math.hypot(P.pos.x - swordTomb.x, P.pos.z - swordTomb.z) < 10) best = { type: 'tomb', label: 'Commune with the Sword Tomb' };
@@ -330,7 +330,7 @@ function interact() {
   if (P.dead || P.flying) return; const t = interactTarget; if (!t) return;
   if (t.type === 'shrine') { if (!S.shrines[t.s.id]) { S.shrines[t.s.id] = true; banner('LOTUS SHRINE AWAKENED', t.s.name, '#9ff3e3', 3000); SFX.chime(); } S.lastShrine = t.s.id; openShrine(t.s); }
   if (t.type === 'npc') openDialog(t.n);
-  if (t.type === 'herb') { t.h.alive = false; t.h.t = 150; t.h.g.visible = false; const c = 14 + S.realm * 6; gainCult(c); P.qi = Math.min(maxQi(), P.qi + 20); P.hp = Math.min(maxHP(), P.hp + maxHP() * .08); logMsg('Spirit herb refined: cultivation +' + c); SFX.pick(); }
+  if (t.type === 'herb') { t.h.alive = false; t.h.t = 150; t.h.g.visible = false; const c = 14 + S.realm * 6; gainCult(c); P.qi = Math.min(maxQi(), P.qi + 20); P.hp = Math.min(maxHP(), P.hp + maxHP() * .08); logMsg('Spirit herb refined: cultivation +' + c); SFX.pick(); const lq = S.npc && S.npc.lin; if (lq && lq.q === 'active') { lq.n++; logMsg(`Lin Xue's favour: ${Math.min(lq.n, 3)}/3 herbs`); } }
   if (t.type === 'crystal') { S.crystals[t.c.id] = true; t.c.mesh.visible = false; gainCult(180); P.qi = maxQi(); banner('QI CRYSTAL ABSORBED', 'Cultivation +180', '#9fe8ff', 3000); SFX.chime(); pillarFx(t.c.x, t.c.y, t.c.z, 0x9fe8ff, 1.5, 1.5); writeSave(); }
   if (t.type === 'tomb') { S.tomb = true; gainCult(100); banner('SWORD INTENT AWAKENED', 'Ten thousand blades answer you · damage +10%', '#bfe0ff', 4500); SFX.chime(); SFX.gong(); pillarFx(swordTomb.x, swordTomb.y, swordTomb.z, 0xbfe0ff, 3, 5); writeSave(); }
   if (t.type === 'lost') { S.stones += S.lost.amt; logMsg(`Reclaimed ${S.lost.amt} spirit stones.`); S.lost = null; updateLost(); SFX.pick(); writeSave(); }
@@ -486,7 +486,7 @@ function updatePlayer(dt) {
   if (p.sprinting) p.sta -= dt * (p.onWater ? 16 : 10); else if (p.staDelay <= 0) p.sta = Math.min(mS, p.sta + dt * (p.meditating ? 60 : 40));
   if (p.gliding) p.sta = Math.max(0, p.sta - dt * 4);
   if (!p.flying) p.qi = Math.min(mQ, p.qi + dt * (p.meditating ? 14 : 1.6));
-  if (p.meditating) { const sp = nearSpring(); gainCult(dt * (sp ? 12 : 2) * (1 + S.realm * .25)); p.hp = Math.min(mH, p.hp + dt * mH * .03); }
+  if (p.meditating) { const sp = nearSpring(); gainCult(dt * (sp ? 12 : 2) * (1 + S.realm * .25) * (nearMusician() ? 1.5 : 1)); p.hp = Math.min(mH, p.hp + dt * mH * .03); }
   p.hp = Math.min(p.hp, mH); if (p.pos.y < -40) p.pos.y = terrainH(p.pos.x, p.pos.z);
   const hs = Math.hypot(p.vel.x, p.vel.z); p.moveAmt = DAMP(p.moveAmt, hs / 6, 10, dt);
   const prevPh = p.phase; p.phase += dt * (2 + hs * 1.9);
@@ -545,6 +545,6 @@ function updateWorldAnim(dt) {
   barrier.material.opacity = .12 + Math.sin(clockT * 2) * .05; swordTomb.aura.material.opacity = S.tomb ? .03 : .06 + Math.sin(clockT) * .02;
   MAT.lantern.emissiveIntensity = lerp(3, .6, LIGHT.dayF);
   if (lostMesh) lostMesh.children[0].rotation.y += dt * 2;
-  for (const n of NPCS) { const d = Math.hypot(P.pos.x - n.x, P.pos.z - n.z); n.c.setVisible(d < 90); if (d > 90) continue; const want = d < 8 ? Math.atan2(P.pos.x - n.x, P.pos.z - n.z) : n.face; n.c.root.rotation.y += wrapA(want - n.c.root.rotation.y) * Math.min(1, dt * 3); n.c.update(dt, { speed: 0, phase: 0, time: clockT + n.x, vel: _zero }); }
+  updateNPCs(dt);
 }
 const _zero = new V3();

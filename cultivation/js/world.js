@@ -154,19 +154,167 @@ const herbs = [];
   }
 }
 
-/* ---------------- villagers ---------------- */
+/* ---------------- villagers ----------------
+   Each villager has a trade with a looping activity and a prop, a day post and a night post
+   they walk between, memory of how often you have spoken, dialogue that reacts to your progress,
+   the hour and the weather, remarks as you pass, and some offer favours or services. */
 const NPCS = [];
-function addNPC(x, z, look, opts, name, lines, face) {
-  const c = buildCharacter(look, Object.assign({ noWeapon: true }, opts)); c.root.position.set(x, terrainH(x, z), z); c.root.rotation.y = face || 0; c.addTo(scene); addCollider(x, z, .5);
-  NPCS.push({ c, x, z, name, lines, face: face || 0 });
+function npcMem(id) { S.npc = S.npc || {}; return S.npc[id] = S.npc[id] || { talks: 0, q: null, n: 0 }; }
+function npcCtx() { return { seals: ['fox', 'ape', 'serpent'].filter(k => S.bosses[k]).length, realm: S.realm, night: LIGHT.night > .5, rain: WEATHER.rain > .4, immortal: !!S.bosses.immortal }; }
+const LOOP = { sweep: .7, hammer: .9, read: .12, flute: .3, fish: .18, wave: 1.6, stir: .5 };
+const PROP_FOR = { sweep: 'broom', hammer: 'hammer', read: 'scroll', flute: 'flute', fish: 'rod', stir: 'ladle' };
+TRACKS.common.sweep = TR([0, { sRx: -.6, sRz: .5, eR: -.6, sLx: -.8, sLz: -.3, eL: -.5, chY: .4, spX: .25 }], [.5, { sRx: -.5, sRz: -.3, eR: -.5, sLx: -.7, sLz: -.6, eL: -.6, chY: -.4, spX: .25 }], [1, { sRx: -.6, sRz: .5, eR: -.6, sLx: -.8, sLz: -.3, eL: -.5, chY: .4, spX: .25 }]);
+TRACKS.common.hammer = TR([0, { sRx: -2.5, eR: -.9, sLx: -.7, eL: -1, spX: .1 }], [.32, { sRx: -.55, eR: -.2, sLx: -.7, eL: -1, spX: .38 }], [.5, { sRx: -.7, eR: -.35, sLx: -.7, eL: -1, spX: .3 }], [1, { sRx: -2.5, eR: -.9, sLx: -.7, eL: -1, spX: .1 }]);
+TRACKS.common.read = TR([0, { sRx: -.9, sRz: .3, eR: -1.3, sLx: -.9, sLz: -.3, eL: -1.3, nkX: .35, nkY: .15 }], [.5, { sRx: -.9, sRz: .3, eR: -1.3, sLx: -.9, sLz: -.3, eL: -1.3, nkX: .4, nkY: -.15 }], [1, { sRx: -.9, sRz: .3, eR: -1.3, sLx: -.9, sLz: -.3, eL: -1.3, nkX: .35, nkY: .15 }]);
+TRACKS.common.flute = TR([0, { sRx: -1.2, sRz: .6, eR: -1.9, sLx: -1.3, sLz: -.5, eL: -1.8, nkX: -.05, nkY: .3, chY: .08 }], [.5, { sRx: -1.25, sRz: .6, eR: -1.95, sLx: -1.32, sLz: -.5, eL: -1.85, nkX: .08, nkY: .3, chY: -.08 }], [1, { sRx: -1.2, sRz: .6, eR: -1.9, sLx: -1.3, sLz: -.5, eL: -1.8, nkX: -.05, nkY: .3, chY: .08 }]);
+TRACKS.common.fish = TR([0, { sRx: -1, eR: -.6, sLx: -1, sLz: -.3, eL: -.8, spX: .1 }], [.5, { sRx: -1.12, eR: -.5, sLx: -1.08, sLz: -.3, eL: -.7, spX: .14 }], [1, { sRx: -1, eR: -.6, sLx: -1, sLz: -.3, eL: -.8, spX: .1 }]);
+TRACKS.common.stir = TR([0, { sRx: -.9, sRz: .2, eR: -1, sLx: -.4, sLz: .2, eL: -.6, spX: .3, chY: .2 }], [.5, { sRx: -.8, sRz: -.3, eR: -1.1, sLx: -.4, sLz: .2, eL: -.6, spX: .32, chY: -.2 }], [1, { sRx: -.9, sRz: .2, eR: -1, sLx: -.4, sLz: .2, eL: -.6, spX: .3, chY: .2 }]);
+TRACKS.common.wave = TR([0, { sRx: -2.8, sRz: -.5, eR: -.6 }], [.25, { sRx: -2.8, sRz: -.1, eR: -.3 }], [.5, { sRx: -2.8, sRz: -.5, eR: -.6 }], [.75, { sRx: -2.8, sRz: -.1, eR: -.3 }], [1, { sRx: -2.8, sRz: -.5, eR: -.6 }]);
+
+function makeProp(kind) {
+  const g = new THREE.Group(); const wood = MAT.dark;
+  const rod = (len, r0, r1, m) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, len, 6), m || wood); c.rotation.x = Math.PI / 2; c.position.z = len / 2 - .1; c.castShadow = true; return c; };
+  if (kind === 'broom') { g.add(rod(1.35, .018, .016)); const b = new THREE.Mesh(new THREE.ConeGeometry(.15, .42, 12, 1, true), SM('#b8955a', .95, 0, { side: THREE.DoubleSide })); b.rotation.x = -Math.PI / 2; b.position.z = 1.35; g.add(b); g.rotation.x = 1.1; }
+  else if (kind === 'hammer') { g.add(rod(.45, .02, .018)); const h = new THREE.Mesh(new THREE.BoxGeometry(.09, .09, .18), SM('#3a3a40', .4, .8)); h.position.z = .32; h.rotation.y = Math.PI / 2; g.add(h); }
+  else if (kind === 'scroll') { const s = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .34, 8), MAT.dark); s.rotation.z = Math.PI / 2; g.add(s); const p = new THREE.Mesh(new THREE.PlaneGeometry(.32, .26), MAT.paper); p.position.set(0, .02, .12); p.rotation.x = -1.1; g.add(p); g.position.set(-.08, 0, .1); }
+  else if (kind === 'flute') { const f = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .52, 8), SM('#6b8a3a', .5)); f.rotation.z = Math.PI / 2; f.position.x = .2; g.add(f); }
+  else if (kind === 'rod') { g.add(rod(3.4, .022, .006)); const line = new THREE.Mesh(new THREE.CylinderGeometry(.003, .003, 2.8, 3), SM('#dddddd', .5)); line.position.set(0, -1.1, 3.2); g.add(line); g.rotation.x = -.55; }
+  else if (kind === 'ladle') { g.add(rod(.7, .015, .015)); const b = new THREE.Mesh(new THREE.SphereGeometry(.06, 8, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), SM('#5a4a3a', .7)); b.position.z = .6; g.add(b); g.rotation.x = 1.3; }
+  else if (kind === 'lantern') { const l = new THREE.Mesh(new THREE.SphereGeometry(.13, 12, 10), new THREE.MeshStandardMaterial({ color: col('#d8342a'), emissive: col('#ff7a3a'), emissiveIntensity: 2.2, roughness: .7 })); l.scale.y = 1.3; l.position.y = -.25; g.add(l); }
+  g.visible = false; return g;
 }
-addNPC(-6, 160, { frame: .1, build: .2, hair: 'topknot', hairColor: '#e8e6ea', headwear: 'crown', outfit: 'hermit', c1: '#8c7a63', c2: '#e8e2d6', c3: '#4a3a2a', sash: '#2f6f5f', cape: 'none', facial: 'mustache', skin: '#e6b38c', eyeShape: 'almond', brow: 'straight', browThick: .8 }, { beard: true }, 'Elder Mo', [
-  'Ah, young one. Your spiritual root has finally awakened. I felt it from across the village.',
-  'Grave news. Three Calamity Beasts have broken their seals: the Crimson Fox Empress in the western maples, the Thunder Ape King in the eastern bamboo sea, and the Frost Serpent Lord in the northern peaks.',
-  'Each guards a Heaven Seal. Gather all three and the barrier on Mount Tianque will open, where the Fallen Immortal Yan Wuji plots to devour the realm.',
-  'Meditate (C) to cultivate, best beside a spirit spring. When your foundation brims, press B while meditating to brave the Heavenly Tribulation.',
-  'A true master does not only strike. Deflect (V) just as a blow lands and even a beast\'s stance will crumble. Break their posture, then finish them.',
-  'Rest at Lotus Shrines (E). Before a shrine\'s mirror you may even change your appearance. Now go, and may the Dao guide your blade.'], Math.PI * .1);
-addNPC(10, 186, PRESETS[5][1], {}, 'Lin Xue', ['They say the floating isles hold crystals of pure qi. If only I could ride a sword like the old masters...', 'Watch the beasts closely. They glow red just before they strike.', 'Have you seen the Sword Tomb to the north-east? Ten thousand blades, and one of them big enough to split a mountain.'], Math.PI);
-addNPC(-18, 128, PRESETS[4][1], {}, 'Guard Tie', ['Timing is everything. Roll (tap Shift) through an attack and it cannot touch you.', 'Lock on with T or middle mouse. Heavy blows (right click) crush an enemy\'s posture faster.', 'When the gold bar under a foe\'s health fills, they are open. Strike then for a Fatal Blow.'], 0);
-addNPC(14, -66, { frame: .5, hair: 'long', hairColor: '#4a2f1f', headwear: 'douli', outfit: 'swordsman', c1: '#3a3a3f', c2: '#d9d2c0', cape: 'cape', capeColor: '#3a3a3f' }, {}, 'Wanderer Bai', ['I have walked these roads for thirty years. The Sword Tomb lies north-east of here. Commune with the great blade and your own sword will sing.', 'Rain makes the stones slick and the spirits restless. Snow falls on Frostveil even in summer.'], -Math.PI / 2);
+function addVillager(def) {
+  const c = buildCharacter(def.look, Object.assign({ noWeapon: true }, def.opts || {})); c.addTo(scene);
+  const props = {}; for (const k of new Set(Object.values(PROP_FOR).concat(['lantern']))) { const p = makeProp(k); c.R.hR.add(p); props[k] = p; }
+  const d = def.posts.day.route ? { x: def.posts.day.route[0][0], z: def.posts.day.route[0][1] } : def.posts.day; const n = Object.assign({}, def, { c, props, pos: new V3(d.x, terrainH(d.x, d.z), d.z), x: d.x, z: d.z, facing: d.face || 0, barkT: rand(2, 8), path: 0, wait: 0, phase: 0, waveT: 0, bubble: null, bubbleT: 0, lastLoop: 0, vel: new V3(), lines: [] });
+  NPCS.push(n); return n;
+}
+function npcSay(n, text) { if (!n.bubble) { n.bubble = document.createElement('div'); n.bubble.className = 'bubble'; $('dmg').appendChild(n.bubble); } n.bubble.textContent = text; n.bubbleT = 4.5; }
+function nearMusician() { const q = NPCS.find(n => n.id === 'qin'); return q && !(LIGHT.night > .5) && Math.hypot(P.pos.x - q.pos.x, P.pos.z - q.pos.z) < 12; }
+function shoreNear(fx, fz, tx, tz) { for (let t = 0; t <= 1; t += .005) { const x = lerp(fx, tx, t), z = lerp(fz, tz, t); if (terrainH(x, z) < .35) { const b = Math.max(0, t - .012); return { x: lerp(fx, tx, b), z: lerp(fz, tz, b), face: Math.atan2(tx - fx, tz - fz) }; } } return { x: fx, z: fz, face: 0 }; }
+
+function updateNPCs(dt) {
+  const night = LIGHT.night > .5, inPlay = state === 'play';
+  for (const n of NPCS) {
+    const d = Math.hypot(P.pos.x - n.pos.x, P.pos.z - n.pos.z); const vis = d < 95 || state === 'title' || state === 'titlehelp'; n.c.setVisible(vis);
+    const post = (night && n.posts.night) || n.posts.day; const talking = dlg && dlg.npc === n;
+    let tx = post.x, tz = post.z;
+    if (post.route) { const r = post.route[n.path % post.route.length]; tx = r[0]; tz = r[1]; if (Math.hypot(tx - n.pos.x, tz - n.pos.z) < .6) { n.wait += dt; if (n.wait > (post.pause || 3)) { n.wait = 0; n.path++; } } }
+    if (post.circle) { const a = clockT * post.circle.speed + post.circle.off; tx = post.x + Math.cos(a) * post.circle.r; tz = post.z + Math.sin(a) * post.circle.r; }
+    const dx = tx - n.pos.x, dz = tz - n.pos.z, dist = Math.hypot(dx, dz); let speed = 0;
+    if (dist > .35 && !talking) { speed = post.run ? 4.2 : 1.5; const step = Math.min(dist, speed * dt); n.pos.x += dx / dist * step; n.pos.z += dz / dist * step; n.facing += wrapA(Math.atan2(dx, dz) - n.facing) * Math.min(1, dt * 6); }
+    if (inPlay && d < .85 && d > .01) { P.pos.x = n.pos.x + (P.pos.x - n.pos.x) / d * .85; P.pos.z = n.pos.z + (P.pos.z - n.pos.z) / d * .85; }
+    n.pos.y = terrainH(n.pos.x, n.pos.z); n.x = n.pos.x; n.z = n.pos.z;
+    let want = n.facing; if (talking || (d < 3.5 && speed === 0 && !post.seated)) want = Math.atan2(P.pos.x - n.pos.x, P.pos.z - n.pos.z); else if (speed === 0 && post.face != null) want = post.face;
+    n.facing += wrapA(want - n.facing) * Math.min(1, dt * 4);
+    n.waveT -= dt; let act = null;
+    if (speed === 0 && !talking) act = n.waveT > 0 && !post.seated ? 'wave' : post.act || null;
+    for (const k in n.props) n.props[k].visible = (act && PROP_FOR[act] === k) || (k === 'lantern' && post.lantern && act !== 'wave');
+    const loopT = act && LOOP[act] ? (clockT * LOOP[act] + n.pos.x * .13) % 1 : 0;
+    n.phase += dt * (2 + speed * 1.9); n.vel.set(speed ? dx / dist * speed : 0, 0, speed ? dz / dist * speed : 0);
+    if (vis) {
+      n.c.root.position.copy(n.pos); n.c.root.rotation.y = n.facing;
+      n.c.update(dt, { speed: speed / 6, phase: n.phase, action: act === 'meditate' ? null : act, t: loopT, time: clockT + n.pos.x, vel: n.vel, meditate: act === 'meditate' || (post.seated && speed === 0) });
+    }
+    // trade effects: forge sparks, flute melody
+    if (act === 'hammer' && n.lastLoop < .32 && loopT >= .32 && d < 45) { sparks(n.forge.clone(), 0xffb347, 7); if (d < 18) tone(1800 + Math.random() * 400, .25, 'triangle', .03, .9); }
+    if (act === 'flute' && d < 26 && inPlay) { n.noteT = (n.noteT || 0) - dt; if (n.noteT <= 0) { n.noteT = pick([.4, .6, .6, .9, 1.4]); const v = .05 * (1 - d / 26); tone(noteHz(523, pick([0, 1, 2, 3, 4, 5, 7])), n.noteT + .3, 'sine', v, Math.random() < .2 ? 1.06 : null, 0, musicBus); } }
+    n.lastLoop = loopT;
+    // passing remarks
+    n.barkT -= dt;
+    if (inPlay && d < 7 && n.barkT <= 0 && !talking && !P.dead) { n.barkT = rand(16, 28); npcSay(n, pick(n.barks(npcCtx()))); if (!post.seated) n.waveT = 1.4; }
+    if (n.bubble) { n.bubbleT -= dt; const sp = toScreen(n.pos.clone().add(new V3(0, n.c.height + .5, 0))); const on = n.bubbleT > 0 && sp.vis && inPlay && vis; n.bubble.style.display = on ? 'block' : 'none'; if (on) { n.bubble.style.left = sp.x + 'px'; n.bubble.style.top = sp.y + 'px'; n.bubble.style.opacity = Math.min(1, n.bubbleT); } }
+  }
+}
+
+/* forge */
+const FORGE = { x: 23, z: 151 };
+{
+  const g = new THREE.Group(); const iron = SM('#2c2c30', .45, .85);
+  mk(new THREE.BoxGeometry(.5, .5, .3), MAT.stone, 0, .25, 0, g); mk(new THREE.BoxGeometry(.75, .18, .32), iron, 0, .59, 0, g); mk(new THREE.ConeGeometry(.12, .3, 4), iron, .44, .6, 0, g).rotation.z = -Math.PI / 2;
+  mk(new THREE.CylinderGeometry(.55, .45, .7, 12), MAT.stone, -1.4, .35, .2, g);
+  const coals = new THREE.Mesh(new THREE.SphereGeometry(.42, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: col('#3a1a10'), emissive: col('#ff5a1a'), emissiveIntensity: 2.4, roughness: 1 })); coals.position.set(-1.4, .68, .2); g.add(coals);
+  g.add(tg(new THREE.Mesh(new THREE.SphereGeometry(.7, 10, 8), glowMat(0xff7a2a, .18, 1.5)), -1.4, .9, .2));
+  for (let i = 0; i < 4; i++) mk(new THREE.BoxGeometry(.06, .9, .02), SM('#8a8f99', .3, .9), .9 + i * .14, .45, -.5, g).rotation.z = .12;
+  placeGroup(g, FORGE.x, FORGE.z, -Math.PI / 2); addCollider(FORGE.x, FORGE.z, .6); addCollider(FORGE.x, FORGE.z - 1.4, .6);
+}
+const GU_SPOT = shoreNear(SHRINES[1].x + 4, SHRINES[1].z + 6, LOC.lake.x, LOC.lake.z);
+
+/* ---------------- the villagers ---------------- */
+const TIPS = ['Deflect (V) the instant a blow lands. A perfect deflect cracks a foe\'s posture; a broken foe takes a Fatal Blow.', 'Meditate (C) beside a spirit spring and your cultivation runs five times faster.', 'When your foundation brims, sit and press B. Heaven will test you with lightning. Keep moving.', 'Before a Lotus Shrine\'s mirror you may change your face and attire. Vanity is a small vice.', 'Tap Shift to roll through a strike. Hold it to run on the wind, even across water.'];
+addVillager({ id: 'mo', name: 'Elder Mo', title: 'Village Head', look: { frame: .1, build: .2, hair: 'topknot', hairColor: '#e8e6ea', headwear: 'crown', outfit: 'hermit', c1: '#8c7a63', c2: '#e8e2d6', c3: '#4a3a2a', sash: '#2f6f5f', cape: 'none', facial: 'mustache', skin: '#e6b38c', eyeShape: 'almond', brow: 'straight', browThick: .8 }, opts: { beard: true },
+  posts: { day: { x: -17, z: 143, face: 1.2, act: 'read' }, night: { x: -19, z: 133, face: Math.PI, seated: true } },
+  barks: c => c.night ? ['The stars are sharp tonight.', 'Mm. Breathe with the night, young one.'] : c.seals ? ['The village talks of nothing but you.', 'Do not let the praise go to your dantian.'] : ['Ah, the young cultivator.', 'Have you spoken with Lin Xue? She worries about everyone.'],
+  talk() { const m = npcMem('mo'), c = npcCtx(); m.talks++;
+    if (!S.talked) return ['Ah, young one. Your spiritual root has finally awakened. I felt it from across the village.', 'Grave news. Three Calamity Beasts have broken their seals: the Crimson Fox Empress in the western maples, the Thunder Ape King in the eastern bamboo sea, and the Frost Serpent Lord in the northern peaks.', 'Each guards a Heaven Seal. Gather all three and the barrier on Mount Tianque will open, where the Fallen Immortal Yan Wuji plots to devour the realm.', TIPS[1], TIPS[0], 'Our village is small but not useless. Ouyang can temper your blade, Lin Xue knows every herb, and old Gu by the lake knows every rumour. Now go.'];
+    if (c.immortal) return ['The sky itself bowed when Yan Wuji fell. I have lived ninety winters and never felt Heaven so quiet.', 'You need not call me Elder anymore. Though I suspect you will anyway.'];
+    if (c.seals === 3) return ['All three seals. The barrier on Mount Tianque will open to you now.', 'Yan Wuji was my senior brother once, before his hunger for Heaven hollowed him out. End it cleanly, if you can.'];
+    if (c.seals) return [`${c.seals} seal${c.seals > 1 ? 's' : ''} already. Word travels fast in a village this small; Lin Xue has told everyone twice.`, pick(['The beasts that remain will have felt their kin fall. Expect them to be wary.', 'You fight well. Now learn to rest well. A tired sword is a dull one.'])];
+    if (c.night) return ['Still awake? The night\'s qi is thin but quiet. Good for meditation, poor for sleep.', pick(TIPS)];
+    return [pick(['Back so soon? Then a lesson.', 'Listen well; I only repeat myself four or five times.']), pick(TIPS)]; },
+  onEnd() { if (!S.talked) { S.talked = true; writeSave(); logMsg('Quest: Gather the three Heaven Seals.'); } } });
+
+addVillager({ id: 'lin', name: 'Lin Xue', title: 'Herbalist', look: PRESETS[5][1],
+  posts: { day: { x: 8.5, z: 161, face: -Math.PI / 2, act: 'stir' }, night: { x: 18, z: 201.5, face: Math.PI, lantern: true } },
+  barks: c => c.rain ? ['Rain! Good for herbs, bad for my knees.', 'Come in out of the wet!'] : c.night ? ['Shh, the herbs are sleeping.', 'Off to bed soon...'] : ['Herbs! Fresh herbs! Well, mostly fresh.', 'You look pale. Eat something.', 'Have you seen any glowing herbs?'],
+  talk() { const m = npcMem('lin'); m.talks++;
+    if (m.q === null) return ['Oh! You are the one Elder Mo keeps sighing about. I am Lin Xue. I keep the herb stall.', { t: 'Frost withered my spirit herbs last week. Could you bring me three of the glowing ones from the wilds?', choices: [
+      { label: 'I will gather them', fn: () => { m.q = 'active'; m.n = 0; logMsg('Favour: gather 3 spirit herbs for Lin Xue (0/3).'); return ['Wonderful! They glow at the tip: violet, pink, jade or gold. Any colour will do.']; } },
+      { label: 'Not now', fn: () => ['Of course. My stall is here whenever you change your mind.'] }] }];
+    if (m.q === 'active') { if (m.n >= 3) { m.q = 'done'; S.stones += 300; gainCult(60); P.gourd = Math.min(S.gourdMax, P.gourd + 1); writeSave(); SFX.chime(); return ['Three, and so fresh! Here, take these stones, and drink this spirit dew. It warms the meridians.', '(+300 spirit stones, +60 cultivation, one gourd draught restored)']; } return [`${m.n} of 3 so far. They glow brightest at dusk, so look for the light.`]; }
+    const c = npcCtx(); if (c.rain) return ['Rain makes the herbs drink deep. Tomorrow\'s harvest will be lovely.'];
+    return [pick(['They say the floating isles hold crystals of pure qi. If only I could ride a sword like the old masters...', 'Watch the beasts closely. They glow red just before they strike.', `You have felled ${S.kills} foes? Goodness. Do you wash your hands afterwards?`, 'The Sword Tomb hums at night. I can hear it from my window.'])]; } });
+
+addVillager({ id: 'tie', name: 'Captain Tie', title: 'Gate Watch', look: PRESETS[4][1],
+  posts: { day: { route: [[-6, 120], [6, 120], [6, 127], [-6, 127]], pause: 4 }, night: { x: 3, z: 203, face: Math.PI, lantern: true } },
+  barks: c => c.night ? ['Halt! Oh. It is you.', 'Quiet night. Too quiet.'] : ['Keep your guard up.', 'Shoulders back, cultivator!', S.deflects > 10 ? 'Those deflects are getting sharp.' : 'Practise your deflects!'],
+  talk() { const m = npcMem('tie'); m.talks++; const lines = [];
+    if (m.talks === 1) lines.push('Captain Tie, gate watch. Thirty years with a spear, and nothing has come through this gate that I did not allow.');
+    if (S.deflects >= 25) lines.push(`${S.deflects} clean deflections. I could not teach you anything more if I tried. Which I will not.`);
+    else if (S.deflects >= 5) lines.push(`${S.deflects} clean deflections. Better. Now do it against something with nine tails.`);
+    else lines.push('Timing is everything. Deflect (V) just as the blow lands, not a breath before.');
+    lines.push(pick(['Lock on with T or middle mouse. A heavy blow crushes posture faster than a light one.', 'When the gold bar under a foe\'s health fills, they are open. Strike then for a Fatal Blow.', 'Roll (tap Shift) through an attack and it cannot touch you.']));
+    return lines; } });
+
+addVillager({ id: 'ouyang', name: 'Ouyang', title: 'Blacksmith', look: { frame: 0, build: 1, height: 1.03, skin: '#bd835c', faceW: .8, jaw: .9, eyeShape: 'round', brow: 'sword', browThick: .9, facial: 'stubble', hair: 'topknot', hairColor: '#2a1c15', bangs: 'none', headwear: 'headband', outfit: 'monk', c1: '#5a3d2a', c2: '#3a2a20', c3: '#8f6b47', sash: '#2a1e18', cape: 'none', pendant: false, gourd: false },
+  posts: { day: { x: FORGE.x - .9, z: FORGE.z, face: Math.PI / 2, act: 'hammer' }, night: { x: FORGE.x - 2, z: FORGE.z + 2.2, face: -Math.PI / 2, seated: true } },
+  barks: c => c.night ? ['Coals stay warm all night.', 'Even a smith must rest.'] : ['Mind the sparks!', 'Your blade could use a temper.', 'Hah! Good steel sings.'],
+  talk() { const m = npcMem('ouyang'); m.talks++; const lvl = S.blade || 0, cost = Math.round(180 * Math.pow(lvl + 1, 1.6));
+    const intro = m.talks === 1 ? 'Ouyang. I fix ploughs and I forge blades, and I am better at the second.' : pick(['Back again? Let me see that edge.', 'The forge is hot. What do you need?']);
+    if (lvl >= 5) return [intro, 'Your blade is as fine as my hammer can make it. Any finer and it would need a heavenly forge.'];
+    return [intro, { t: `I can fold qi-steel into your ${W().name}. Temper ${lvl + 1} of 5 costs ${cost} spirit stones and adds 6% damage. You carry ${S.stones}.`, choices: [
+      { label: `Temper (${cost} stones)`, fn: () => { if (S.stones < cost) return ['Hah, your purse is lighter than your blade. Come back with more stones.']; S.stones -= cost; S.blade = lvl + 1; SFX.clang(); sparks(new V3(FORGE.x, terrainH(FORGE.x, FORGE.z) + .8, FORGE.z), 0xffb347, 24); writeSave(); return [`Done. Temper ${S.blade}. Feel the weight? That is intent, not iron.`]; } },
+      { label: 'Maybe later', fn: () => ['The forge is always hot.'] }] }]; } });
+const _ou = NPCS[NPCS.length - 1]; _ou.forge = new V3(FORGE.x, terrainH(FORGE.x, FORGE.z) + .75, FORGE.z);
+
+addVillager({ id: 'gu', name: 'Old Gu', title: 'Fisherman', look: { frame: .05, build: .3, height: .96, skin: '#9a6747', faceW: .6, eyeShape: 'almond', brow: 'straight', facial: 'goatee', hair: 'bun', hairColor: '#cfc6bb', bangs: 'none', headwear: 'douli', outfit: 'hermit', c1: '#4a5a4a', c2: '#c9c0a8', c3: '#3a3020', sash: '#3a3020', cape: 'shawl', capeColor: '#8f7a52', pendant: false, gourd: true },
+  posts: { day: { x: GU_SPOT.x, z: GU_SPOT.z, face: GU_SPOT.face, act: 'fish' }, night: { x: GU_SPOT.x, z: GU_SPOT.z, face: GU_SPOT.face, act: 'fish', lantern: true } },
+  barks: c => c.rain ? ['Fish bite best in the rain. So do I.', 'Ahh, rain on the lake. Beautiful.'] : ['Shh. You will scare the carp.', 'Nothing biting today.', 'The lake remembers everything.'],
+  talk() { const m = npcMem('gu'); m.talks++;
+    if (m.q === null) return ['Eh? A visitor. Sit, sit. Not there, that is where the eel sleeps.', { t: 'Wolves have been stealing my catch along the lake road. Thin out five of them and I will tell you a secret the old cultivators left behind.', choices: [
+      { label: 'Consider it done', fn: () => { m.q = 'active'; m.n = 0; logMsg('Favour: defeat 5 wolves for Old Gu (0/5).'); return ['Hah! Mind their teeth. And their friends\' teeth.']; } },
+      { label: 'I am busy', fn: () => ['Busy, busy. The fish are never busy.'] }] }];
+    if (m.q === 'active') { if (m.n >= 5) { m.q = 'done'; S.stones += 400; gainCult(80); writeSave(); SFX.chime(); return ['Five! My catch thanks you, and so does my belly.', 'The secret: the old cultivators hid qi crystals on the floating isles. Ride your sword up there once you reach Core Formation. They are worth more than any fish.', '(+400 spirit stones, +80 cultivation)']; } return [`${m.n} of 5 wolves. The lake road and the hills west of the village are thick with them.`]; }
+    const c = npcCtx();
+    return [c.night ? 'The moon on the water. At my age, you learn to look at things twice.' : pick(['The serpent in the north once drank from this lake. Before it grew greedy.', 'The lake was a crater, they say, from when an immortal fell. I do not believe it. Mostly.', `They say a cultivator called ${S.look.name} is clearing the roads. That wouldn't be you, would it?`])]; } });
+
+addVillager({ id: 'bai', name: 'Wanderer Bai', title: 'Swordsman Without a Sect', look: { frame: .5, hair: 'long', hairColor: '#4a2f1f', headwear: 'douli', outfit: 'swordsman', c1: '#3a3a3f', c2: '#d9d2c0', cape: 'cape', capeColor: '#3a3a3f' },
+  posts: { day: { x: 14, z: -66, face: -Math.PI / 2 }, night: { x: 12, z: -56, face: -2, act: 'flute', seated: true } },
+  barks: c => c.night ? ['...'] : ['The road is long.', 'Have you been to the Sword Tomb?', 'Every blade has a voice.'],
+  talk() { npcMem('bai').talks++; const c = npcCtx();
+    if (!S.tomb) return ['I have walked these roads for thirty years. The Sword Tomb lies north-east of here.', 'Commune with the great blade and your own sword will sing.'];
+    if (c.night) return ['You hear the flute? I learned it from a woman who sits by the spring west of the village. She plays better than I do.'];
+    return [pick(['Your blade sings now. I can hear it from here.', 'Snow falls on Frostveil even in summer. Dress warmly, or cultivate harder.', 'Rain makes the stones slick and the spirits restless.'])]; } });
+
+addVillager({ id: 'qin', name: 'Qin Yue', title: 'Flute Player', look: { frame: .9, height: .97, build: .15, skin: '#f7e0cc', eyeShape: 'almond', eyeSize: .6, eyeColor: '#3f8f6a', brow: 'thin', lip: '#c9707a', mark: 'tear', markColor: '#2f6f5f', hair: 'halfup', hairColor: '#2a1c15', hairLen: .9, bangs: 'center', headwear: 'pin', outfit: 'dancer', c1: '#9fb8c8', c2: '#f5f3ee', c3: '#2f6f5f', sash: '#2f6f5f', pattern: 'wave', cape: 'silk', capeColor: '#f5f3ee', pendant: true },
+  posts: { day: { x: SPRINGS[0].x + 5.5, z: SPRINGS[0].z - 5, face: -.8, act: 'flute', seated: true }, night: { x: -8, z: 176, face: Math.PI / 2, act: 'flute', seated: true } },
+  barks: c => ['...', 'Listen to the water.'],
+  talk() { const m = npcMem('qin'); m.talks++;
+    if (m.talks === 1) return ['(She finishes the phrase before lowering the flute.)', 'I play for the spring. The qi here likes music. Meditate near me while I play and you will feel it gather faster.'];
+    return [pick(['This piece is called "Wind Over Bamboo". My teacher wrote it. My teacher was the wind.', 'Sit with me a while. Cultivation is not a race.', 'At night I play for the village. By day, for the spring.'])]; } });
+
+for (const [i, nm] of [[0, 'Ah Bao'], [1, 'Xiao Mei']]) addVillager({ id: 'kid' + i, name: nm, title: 'Village Child', opts: { scale: .62 },
+  look: i ? { frame: 1, head: 1.1, build: .1, hair: 'twintails', hairColor: '#2a1c15', bangs: 'straight', headwear: 'none', outfit: 'dancer', c1: '#e8a03a', c2: '#f5f3ee', cape: 'none', pendant: false, gourd: false, eyeShape: 'round', eyeSize: .9 } : { frame: .3, head: 1.1, build: .1, hair: 'topknot', hairColor: '#141112', bangs: 'straight', headwear: 'none', outfit: 'assassin', c1: '#2d4f73', c2: '#e8e2d6', cape: 'scarf', capeColor: '#a3283a', pendant: false, gourd: false, eyeShape: 'round', eyeSize: .9 },
+  posts: { day: { x: 2, z: 166, circle: { r: 5 + i, speed: .55, off: i * 2.4 }, run: true }, night: { x: -14 + i, z: 192.5, face: Math.PI } },
+  barks: c => i ? ['Bao, wait for me!', 'Are you a real immortal?', 'Teach me to fly!'] : ['You can\'t catch me!', 'I\'m going to be a cultivator too!', 'Hiyaa! Sword Rain!'],
+  talk() { npcMem('kid' + i).talks++; return [i ? pick(['Is it true you fought a giant fox? Was it fluffy?', 'Mama says I have to be a herbalist. I want to be a swordswoman.']) : pick(['When I grow up I\'ll have a sword as big as the Sword Tomb!', 'Watch! Hiyaa! ...that was a Thunder Palm. You couldn\'t see it because it was too fast.'])]; } });

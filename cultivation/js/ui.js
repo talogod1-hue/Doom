@@ -30,7 +30,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; shiftHel
 let pauseAt = 0;
 function onKey(c) {
   initAudio();
-  if (state === 'dialog') { if (c === 'KeyE' || c === 'Space' || c === 'Enter') nextDialog(); return; }
+  if (state === 'dialog') { if (c === 'KeyE' || c === 'Space' || c === 'Enter') nextDialog(); const d = { Digit1: 0, Digit2: 1, Digit3: 2 }[c]; if (d != null) chooseDialog(d); return; }
   if (state === 'photo') { if (c === 'KeyP' || c === 'Escape') exitPhoto(); if (c === 'KeyH') $('photoHint').hidden = !$('photoHint').hidden; return; }
   if (c === 'Escape') { if (menu) { if (performance.now() - pauseAt < 400) return; closeMenus(); } else if (state === 'play') openPause(); return; }
   if (c === 'KeyM') { if (menu === 'map') closeMenus(); else if (state === 'play' && !menu) openMap(); return; }
@@ -79,9 +79,16 @@ if (isTouch) {
 
 /* ---------------- dialog ---------------- */
 let dlg = null;
-function openDialog(npc) { dlg = { npc, i: 0 }; state = 'dialog'; $('dialog').style.display = 'block'; showDlg(); if (mouseLocked) document.exitPointerLock(); SFX.page(); }
-function showDlg() { $('dlgWho').textContent = dlg.npc.name; $('dlgTxt').textContent = dlg.npc.lines[dlg.i]; }
-function nextDialog() { if (!dlg) return; dlg.i++; SFX.page(); if (dlg.i >= dlg.npc.lines.length) { if (dlg.npc.name === 'Elder Mo' && !S.talked) { S.talked = true; writeSave(); logMsg('Quest: Gather the three Heaven Seals.'); } dlg = null; $('dialog').style.display = 'none'; state = 'play'; return; } showDlg(); }
+function openDialog(npc) { dlg = { npc, i: 0, lines: npc.talk ? npc.talk() : npc.lines }; state = 'dialog'; $('dialog').style.display = 'block'; showDlg(); if (mouseLocked) document.exitPointerLock(); SFX.page(); }
+function curLine() { const l = dlg.lines[dlg.i]; return typeof l === 'string' ? { t: l } : l; }
+function showDlg() {
+  const l = curLine(); $('dlgWho').textContent = dlg.npc.name + (dlg.npc.title ? ' · ' + dlg.npc.title : ''); $('dlgTxt').textContent = l.t;
+  const ch = $('dlgCh'); ch.innerHTML = (l.choices || []).map((c, i) => `<button data-i="${i}"><kbd>${i + 1}</kbd>${c.label}</button>`).join(''); ch.hidden = !l.choices; $('dlgMore').hidden = !!l.choices;
+  ch.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); chooseDialog(+b.dataset.i); });
+}
+function chooseDialog(i) { if (!dlg) return; const l = curLine(); if (!l.choices || !l.choices[i]) return; SFX.page(); const res = l.choices[i].fn(); if (res && res.length) { dlg.lines = res; dlg.i = 0; showDlg(); } else endDialog(); }
+function endDialog() { const n = dlg.npc; dlg = null; $('dialog').style.display = 'none'; state = 'play'; if (n.onEnd) n.onEnd(); }
+function nextDialog() { if (!dlg || curLine().choices) return; dlg.i++; SFX.page(); if (dlg.i >= dlg.lines.length) { endDialog(); return; } showDlg(); }
 $('dialog').addEventListener('click', nextDialog);
 
 /* ---------------- menus ---------------- */
@@ -100,7 +107,7 @@ $('btnReset').onclick = () => { if (!resetArm) { resetArm = true; $('btnReset').
 function renderJourney() {
   const t = Math.floor(S.playTime / 60);
   $('pJourney').innerHTML = `<div class="stat"><div><b>${escapeHtml(S.look.name)}</b><small>${REALMS[S.realm]} · ${W().name}</small></div><div></div><div></div></div>` +
-    [['Heaven Seals', ['fox', 'ape', 'serpent'].filter(k => S.bosses[k]).length + ' / 3'], ['Foes defeated', S.kills], ['Perfect deflects', S.deflects], ['Deaths', S.deaths], ['Shrines awakened', Object.keys(S.shrines).length + ' / ' + SHRINES.length], ['Qi crystals', Object.keys(S.crystals).length + ' / ' + crystals.length], ['Sword Intent', S.tomb ? 'Awakened' : 'Dormant'], ['Time on the path', `${Math.floor(t / 60)}h ${t % 60}m`]]
+    [['Heaven Seals', ['fox', 'ape', 'serpent'].filter(k => S.bosses[k]).length + ' / 3'], ['Foes defeated', S.kills], ['Perfect deflects', S.deflects], ['Deaths', S.deaths], ['Shrines awakened', Object.keys(S.shrines).length + ' / ' + SHRINES.length], ['Qi crystals', Object.keys(S.crystals).length + ' / ' + crystals.length], ['Sword Intent', S.tomb ? 'Awakened' : 'Dormant'], ['Blade temper', (S.blade || 0) + ' / 5'], ['Favours done', ['lin', 'gu'].filter(k => S.npc && S.npc[k] && S.npc[k].q === 'done').length + ' / 2'], ['Time on the path', `${Math.floor(t / 60)}h ${t % 60}m`]]
       .map(([a, b]) => `<div class="stat"><div><b>${a}</b></div><div class="v">${b}</div><div></div></div>`).join('');
 }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -319,7 +326,7 @@ function titleCam(dt) {
   clockT += dt; titleA += dt * .04; const cx = -10 + Math.sin(titleA) * 70, cz = 160 + Math.cos(titleA) * 70;
   camera.position.set(cx, terrainH(cx, cz) + 22, cz); camera.lookAt(-24, 18, 138); camera.updateMatrixWorld();
   updateWeather(dt); updateSky(dt * .25, new V3(-10, terrainH(-10, 160), 160)); updateNature(dt, camera.position);
-  for (const n of NPCS) { n.c.setVisible(true); n.c.update(dt, { speed: 0, phase: 0, time: clockT + n.x, vel: _zero }); }
+  updateNPCs(dt);
   updateMusic(dt, 'day');
 }
 function frame(now) {

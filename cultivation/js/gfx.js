@@ -23,10 +23,21 @@ rt.texture.encoding = THREE.sRGBEncoding;
 const composer = new THREE.EffectComposer(renderer, rt);
 const renderPass = new THREE.RenderPass(scene, camera);
 composer.addPass(renderPass);
+const RaysShader = {
+  uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(.5, .5) }, uStr: { value: 0 }, uTint: { value: new THREE.Vector3(1, .9, .7) } },
+  vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform sampler2D tDiffuse;uniform vec2 uSun;uniform float uStr;uniform vec3 uTint;varying vec2 vUv;
+  void main(){vec3 base=texture2D(tDiffuse,vUv).rgb;if(uStr<.001){gl_FragColor=vec4(base,1.);return;}
+    vec2 d=(vUv-uSun)*(.92/56.);vec2 uv=vUv;float w=1.;vec3 acc=vec3(0.);
+    for(int i=0;i<56;i++){uv-=d;vec3 c=texture2D(tDiffuse,clamp(uv,0.,1.)).rgb;float l=max(dot(c,vec3(.3,.59,.11))-.62,0.)*2.6;acc+=c*l*w;w*=.968;}
+    gl_FragColor=vec4(base+acc/56.*uStr*uTint,1.);}`
+};
+const raysPass = new THREE.ShaderPass(RaysShader);
+composer.addPass(raysPass);
 const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .32, .55, .86);
 composer.addPass(bloomPass);
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSat: { value: 1.08 }, uContrast: { value: 1.04 }, uVignette: { value: .28 }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uLift: { value: new THREE.Vector3(0, 0, 0) }, uFlash: { value: 0 }, uRed: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uSat: { value: .94 }, uContrast: { value: 1.1 }, uVignette: { value: .42 }, uTint: { value: new THREE.Vector3(1.03, 1, .93) }, uLift: { value: new THREE.Vector3(0, 0, 0) }, uFlash: { value: 0 }, uRed: { value: 0 } },
   vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader: `uniform sampler2D tDiffuse;uniform float uTime,uSat,uContrast,uVignette,uFlash,uRed;uniform vec3 uTint,uLift;varying vec2 vUv;
   float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
@@ -94,6 +105,32 @@ function refreshEnv() {
   if (old) old.dispose();
 }
 
+/* ---------------- atmospheric fog ----------------
+   Replaces three's fog with height fog that pools in valleys and glows toward the sun.
+   Applied to every lit material through onBeforeCompile; shared uniforms live in FOGU. */
+const FOGU = { uFogSun: { value: new V3(0, 1, 0) }, uFogSunCol: { value: new THREE.Color() }, uFogH: { value: new V3(0, .011, 1) } };
+const FOG_FRAG = `#ifdef USE_FOG
+  float fdd=fogDensity*fogDepth;float hf=exp(-max(vFogWP.y-uFogH.x,0.)*uFogH.y);
+  float fogFactor=1.-exp(-fdd*fdd*(.4+2.*hf));
+  vec3 fvd=normalize(vFogWP-cameraPosition);float fsa=pow(max(dot(fvd,uFogSun),0.),5.);
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fogColor,uFogSunCol,fsa*uFogH.z),fogFactor);
+#endif`;
+function patchFog(m) {
+  if (!m || m.userData.fogP || m.fog === false || m.isShaderMaterial || m.isMeshDepthMaterial) return; m.userData.fogP = true;
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r); Object.assign(sh.uniforms, FOGU);
+    sh.vertexShader = sh.vertexShader.replace('#include <fog_pars_vertex>', '#include <fog_pars_vertex>\n#ifdef USE_FOG\nvarying vec3 vFogWP;\n#endif')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\n#ifdef USE_FOG\n#ifdef USE_INSTANCING\nvFogWP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;\n#else\nvFogWP=(modelMatrix*vec4(transformed,1.)).xyz;\n#endif\n#endif');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <fog_pars_fragment>', '#include <fog_pars_fragment>\n#ifdef USE_FOG\nvarying vec3 vFogWP;uniform vec3 uFogSun,uFogSunCol,uFogH;\n#endif').replace('#include <fog_fragment>', FOG_FRAG);
+  };
+  m.customProgramCacheKey = () => 'fogp|' + prevKey; m.needsUpdate = true;
+}
+function patchAllFog(root) { (root || scene).traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) patchFog(m); }); }
+const GLSL_FOGFN = `uniform vec3 uFogSun,uFogSunCol,uFogH;
+vec3 applyFog(vec3 c,vec3 wp,vec3 fogCol,float dens){float fd=length(wp-cameraPosition)*dens;float hf=exp(-max(wp.y-uFogH.x,0.)*uFogH.y);float f=1.-exp(-fd*fd*(.4+2.*hf));
+  float sa=pow(max(dot(normalize(wp-cameraPosition),uFogSun),0.),5.);return mix(c,mix(fogCol,uFogSunCol,sa*uFogH.z),f);}`;
+
 /* ---------------- lights ---------------- */
 const sun = new THREE.DirectionalLight(0xffffff, 2.4);
 sun.castShadow = true;
@@ -120,7 +157,7 @@ function updateWeather(dt) {
   WEATHER.mist = lerp(WEATHER.mist || 0, t.mist || 0, k);
   WEATHER.wet = lerp(WEATHER.wet, WEATHER.rain > .3 ? 1 : 0, dt / 40);
 }
-const _c1 = new THREE.Color(), _c2 = new THREE.Color();
+const _c1 = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new V3(), _c4 = new V3();
 function mixC(out, a, b, t) { return out.setRGB(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)); }
 const SKYPAL = {
   zenDay: [.09, .25, .72], horDay: [.62, .78, .98], zenDusk: [.12, .12, .32], horDusk: [1.2, .52, .26], zenNight: [.003, .006, .02], horNight: [.018, .028, .06],
@@ -158,7 +195,15 @@ function updateSky(dt, center, freezeTime) {
   // fog = aerial perspective, thicker with mist and rain
   LIGHT.fog.copy(LIGHT.hor).multiplyScalar(.95);
   scene.fog.color.copy(LIGHT.fog);
-  const q = Q(); scene.fog.density = (1.75 / q.view) * (1 + WEATHER.mist * 2.2 + WEATHER.rain * 1.3);
+  const q = Q(); scene.fog.density = (1.35 / q.view) * (1 + WEATHER.mist * 1.3 + WEATHER.rain * 1.2);
+  FOGU.uFogSun.value.copy(sd); FOGU.uFogSunCol.value.copy(LIGHT.sunCol).multiplyScalar((.55 + dusk * .9) * dayF * (1 - oc * .6)).add(LIGHT.fog);
+  FOGU.uFogH.value.set(center.y - 25, .012 + WEATHER.mist * .004, 1);
+  // light shafts: project the sun into screen space and fade when it is behind the camera or the sky is overcast
+  const sp = _c3.copy(camera.position).addScaledVector(sd, 1000).project(camera); const fwd = _c4.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  const facing = smoothstep(.1, .55, fwd.dot(sd)); raysPass.uniforms.uSun.value.set(sp.x * .5 + .5, sp.y * .5 + .5);
+  raysPass.uniforms.uStr.value = (q.bloom ? 1 : 0) * facing * smoothstep(-.04, .08, el) * (1 - oc * .7) * (.7 + dusk * .8) * (1 + WEATHER.mist);
+  raysPass.uniforms.uTint.value.set(LIGHT.sunCol.r / 1.6, LIGHT.sunCol.g / 1.6, LIGHT.sunCol.b / 1.6);
+  gradePass.uniforms.uTint.value.set(lerp(.95, 1.04, dayF) + dusk * .04, 1, lerp(1.08, .93, dayF) - dusk * .04);
   skyMesh.position.copy(camera.position);
   envTimer -= dt; if (envTimer <= 0 || !envRT) { envTimer = 2.5; refreshEnv(); }
   renderer.toneMappingExposure = lerp(1.6, 1.0, dayF) * (1 + oc * .15);

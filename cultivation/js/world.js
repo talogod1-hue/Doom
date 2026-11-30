@@ -134,7 +134,7 @@ SHRINES.forEach(s => {
   const petalM = new THREE.MeshStandardMaterial({ color: col('#f7b8cc'), emissive: col('#c0507a'), emissiveIntensity: .5, roughness: .5 });
   for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; const p = mk(new THREE.SphereGeometry(.5, 12, 8), petalM, Math.cos(a) * .62, 2.05, Math.sin(a) * .62, g); p.scale.set(.45, .3, 1.1); p.rotation.y = -a + Math.PI / 2; p.rotation.x = -.55; }
   const orbM = new THREE.MeshBasicMaterial({ color: col('#7fe9d6').multiplyScalar(2.5) }); const orb = new THREE.Mesh(new THREE.SphereGeometry(.42, 16, 12), orbM); orb.position.y = 2.75; g.add(orb);
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.35, .7, 120, 12, 1, true), glowMat(0x9ff3e3, .12, 1.5)); beam.position.y = 62; g.add(beam);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.25, .9, 120, 12, 1, true), glowMat(0x9ff3e3, .05, 1)); beam.position.y = 62; g.add(beam);
   placeGroup(g, s.x, s.z, 0); beam.castShadow = false; addCollider(s.x, s.z, 1.9); shrineObjs[s.id] = { g, orb, orbM, beam, s };
 });
 const barrier = new THREE.Mesh(new THREE.SphereGeometry(31, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: col('#ffd27a').multiplyScalar(1.5), transparent: true, opacity: .16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));

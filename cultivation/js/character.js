@@ -238,7 +238,7 @@ function buildCharacter(L, opts) {
   const fab1 = M('#ffffff', .85, 0, { map: fabricTex(L.c1, L.c2, L.c3, L.pattern) }), fab1d = M('#ffffff', .85, 0, { map: fabricTex(L.c1, L.c2, L.c3, L.pattern), side: THREE.DoubleSide });
   const fab2 = M(L.c2, .9), fab3 = M(L.c3, .55, L.outfit === 'guard' ? .6 : .1), sashM = M(L.sash, .75), pants = M(shade(L.c2, .45), .9), leather = M('#2a1e18', .55);
   const skin = M(L.skin, .55), faceM = M('#ffffff', .55, 0, { map: faceTex(L) });
-  const hairM = M(L.hairColor, .45, 0, { map: hairTex(), alphaTest: .32, side: THREE.DoubleSide }); const hairSolid = M(L.hairColor, .5, 0);
+  const hairM = M(shade(L.hairColor, .85), .72, 0, { map: hairTex(), alphaTest: .4, side: THREE.DoubleSide }); const hairSolid = M(L.hairColor, .5, 0);
   const capeM = M(L.capeColor, .85, 0, { side: THREE.DoubleSide, map: fabricTex(L.capeColor, shade(L.capeColor, 1.2), shade(L.capeColor, .7), 'plain') });
   const root = new THREE.Group(); root.scale.setScalar(sc);
   const add = (p, m, x, y, z) => { m.position.set(x || 0, y || 0, z || 0); p.add(m); return m; };
@@ -286,7 +286,7 @@ function buildCharacter(L, opts) {
       if (th > lim) { const az = Math.atan2(v.x, v.z); v.set(Math.sin(lim) * Math.sin(az), Math.cos(lim), Math.sin(lim) * Math.cos(az)); } p.setXYZ(i, v.x, v.y, v.z); }
     g.computeVertexNormals(); const cap = new THREE.Mesh(g, hairSolid); cap.scale.set(hr * lerp(.92, 1.06, L.faceW), hr * 1.13, hr * 1.07); cap.position.y = headR * .03; cap.castShadow = true; R.hd.add(cap);
     if (L.hair !== 'short' && L.hair !== 'wild') { // fringe
-      const bang = (az, el, w, len, rz, bend) => { const m = new THREE.Mesh(hairCard(w * s, len * s, bend * s), hairM); m.position.copy(onHead(az, el, hr * 1.03)); m.rotation.set(-.15, az, rz); m.castShadow = true; R.hd.add(m); };
+      const bang = (az, el, w, len, rz, bend) => { const m = new THREE.Mesh(hairCard(w * s, len * s * .62, bend * s), hairM); m.position.copy(onHead(az, el + .1, hr * 1.02)); m.rotation.set(-.15, az, rz); m.castShadow = true; R.hd.add(m); };
       if (L.bangs === 'straight') for (let i = -3; i <= 3; i++) bang(i * .22, .62, .045, .085, 0, .02);
       else if (L.bangs === 'side') { for (let i = 0; i < 5; i++) bang(.45 - i * .2, .66 - i * .03, .05, .1 + i * .01, -.55, .025); }
       else if (L.bangs === 'center') { for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) bang(sd * (.12 + i * .2), .68 - i * .04, .045, .11, sd * .5, .025); }
@@ -500,16 +500,16 @@ function beastWrap(o) {
 function makeWolf(hex, eye, tailN, scale) {
   const mats = []; const M = (h, r, ex) => { const m = new THREE.MeshStandardMaterial(Object.assign({ color: col(h), roughness: r == null ? .95 : r }, ex || {})); mats.push(m); return m; };
   const fur = M(hex, .95, { map: furTex() }), dark = M(shade(hex, .55), .9, { map: furTex() }), em = new THREE.MeshBasicMaterial({ color: col(eye).multiplyScalar(3) });
-  const root = new THREE.Group(), body = new THREE.Group(); body.position.y = .82; root.add(body); root.scale.setScalar(scale || 1);
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(.4, 18, 12), fur); torso.scale.set(.8, .85, 1.7); torso.castShadow = true; body.add(torso);
-  const chest = new THREE.Mesh(new THREE.SphereGeometry(.38, 16, 12), fur); chest.position.set(0, .06, .42); chest.scale.set(.95, 1.05, 1); chest.castShadow = true; body.add(chest);
+  const root = new THREE.Group(), body = new THREE.Group(); body.position.y = .95; root.add(body); root.scale.setScalar(scale || 1);
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(.4, 18, 12), fur); torso.scale.set(.62, .7, 1.85); torso.castShadow = true; body.add(torso);
+  const chest = new THREE.Mesh(new THREE.SphereGeometry(.34, 16, 12), fur); chest.position.set(0, .05, .45); chest.scale.set(.85, 1.05, 1.05); chest.castShadow = true; body.add(chest);
   const head = new THREE.Group(); head.position.set(0, .3, .78); body.add(head);
   const sk = new THREE.Mesh(new THREE.SphereGeometry(.22, 16, 12), fur); sk.scale.set(1, .95, 1.1); sk.castShadow = true; head.add(sk);
   const snout = new THREE.Mesh(new THREE.ConeGeometry(.12, .36, 12), dark); snout.rotation.x = Math.PI / 2; snout.position.set(0, -.06, .3); snout.scale.set(1, 1, .75); head.add(snout);
   const nose = new THREE.Mesh(new THREE.SphereGeometry(.035, 8, 6), M('#111111', .3)); nose.position.set(0, -.04, .47); head.add(nose);
   for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.ConeGeometry(.07, .2, 6), fur); e.position.set(s * .12, .22, -.05); e.rotation.z = -s * .2; head.add(e); const ey = new THREE.Mesh(new THREE.SphereGeometry(.028, 8, 6), em); ey.position.set(s * .1, .05, .17); head.add(ey); }
   const legs = [];
-  for (const [x, z] of [[-.18, .48], [.18, .48], [-.18, -.5], [.18, -.5]]) { const l = new THREE.Group(); l.position.set(x, -.12, z); body.add(l); const u = limb(.4, .085, .06, fur); l.add(u); const k = new THREE.Group(); k.position.y = -.4; l.add(k); k.add(limb(.36, .055, .04, dark)); const paw = new THREE.Mesh(new THREE.SphereGeometry(.055, 8, 6), dark); paw.position.set(0, -.37, .03); k.add(paw); legs.push({ l, k }); }
+  for (const [x, z] of [[-.18, .48], [.18, .48], [-.18, -.5], [.18, -.5]]) { const l = new THREE.Group(); l.position.set(x * .85, -.12, z); body.add(l); const u = limb(.46, .075, .05, fur); l.add(u); const k = new THREE.Group(); k.position.y = -.46; l.add(k); k.add(limb(.4, .045, .035, dark)); const paw = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), dark); paw.position.set(0, -.41, .03); k.add(paw); legs.push({ l, k }); }
   const tailAnchor = new THREE.Object3D(); tailAnchor.position.set(0, .15, -.65); body.add(tailAnchor);
   const ribbons = []; for (let i = 0; i < (tailN || 1); i++) ribbons.push(new Ribbon(tailAnchor, new V3((i - (tailN - 1) / 2) * .12, 0, 0), new V3((i - (tailN - 1) / 2) * .5, -.3, -1), 6, .75, .18, M(hex, .95, { map: furTex(), side: THREE.DoubleSide }), { taper: .2, stiff: .08, grav: 3 }));
   root.traverse(o => { if (o.isMesh) o.castShadow = true; });
@@ -517,7 +517,7 @@ function makeWolf(hex, eye, tailN, scale) {
   o.update = (dt, st) => {
     const ph = (st.phase || 0) * 1.4, amp = Math.min(1, st.speed || 0);
     legs.forEach((g, i) => { const off = (i === 0 || i === 3) ? 0 : Math.PI; g.l.rotation.x = Math.sin(ph + off) * .7 * amp; g.k.rotation.x = Math.max(0, Math.sin(ph + off + 1.2)) * .9 * amp; });
-    let bx = 0, hx = 0, by = .82; if (st.action === 'windup') { bx = -.2; hx = -.35; by = .7; } else if (st.action === 'strike') { bx = .25; hx = .35; } else if (st.action === 'stagger') { bx = -.35; by = .6; }
+    let bx = 0, hx = 0, by = .95; if (st.action === 'windup') { bx = -.2; hx = -.35; by = .82; } else if (st.action === 'strike') { bx = .25; hx = .35; } else if (st.action === 'stagger') { bx = -.35; by = .6; }
     body.rotation.x = DAMP(body.rotation.x, bx, 14, dt); head.rotation.x = DAMP(head.rotation.x, hx, 14, dt); body.position.y = DAMP(body.position.y, by + Math.abs(Math.cos(ph)) * .06 * amp, 14, dt);
     root.updateMatrixWorld(true); if (o.visible) for (const r of ribbons) r.update(dt, null, _rwind.set(WEATHER.wind * 2, 0, WEATHER.wind));
   };

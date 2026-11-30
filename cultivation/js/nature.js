@@ -99,12 +99,13 @@ const grassGeo = new THREE.InstancedBufferGeometry();
 const grassU = {
   uH: { value: HTEX }, uMask: { value: MASKTEX }, uCenter: { value: new THREE.Vector2() }, uR: { value: 38 }, uTime: { value: 0 },
   uSun: { value: new V3(0, 1, 0) }, uSunCol: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uFogCol: { value: new THREE.Color() }, uFogD: { value: .002 },
-  uPlayer: { value: new V3() }, uWind: { value: new THREE.Vector2(.4, .2) }, uSnow: { value: 0 }
+  uPlayer: { value: new V3() }, uWind: { value: new THREE.Vector2(.4, .2) }, uSnow: { value: 0 },
+  uFogSun: FOGU.uFogSun, uFogSunCol: FOGU.uFogSunCol, uFogH: FOGU.uFogH
 };
 const grassMat = new THREE.ShaderMaterial({
   uniforms: grassU, side: THREE.DoubleSide,
   vertexShader: `attribute vec4 aOff;uniform sampler2D uMask;uniform vec2 uCenter,uWind;uniform float uR,uTime;uniform vec3 uPlayer,uSun;uniform float uFogD;
-  varying vec3 vCol;varying float vY,vFog,vTrans;varying vec3 vN;${GLSL_TH}
+  varying vec3 vCol;varying float vY,vTrans;varying vec3 vN,vWP;${GLSL_TH}${GLSL_VN}
   void main(){
     vec2 wp=aOff.xy+2.*uR*floor((uCenter-aOff.xy)/(2.*uR)+.5);
     float r1=aOff.z,r2=aOff.w;
@@ -114,7 +115,8 @@ const grassMat = new THREE.ShaderMaterial({
     float alive=step(r1,dens);
     float y=position.y;
     float flower=step(r2,.045)*step(.35,m.a);
-    float hgt=(.32+.6*r2)*(.55+.7*m.a)*alive*(flower>.5?1.15:1.);
+    float dry=smoothstep(.42,.72,vn2(wp*.025+3.)+vn2(wp*.09)*.25);
+    float hgt=(.35+.75*r2)*(.55+.75*m.a)*(1.+dry*.9)*alive*(flower>.5?1.15:1.);
     float ang=fract(r1*17.31)*6.2831;
     vec2 fw=vec2(sin(ang),cos(ang)),side=vec2(fw.y,-fw.x);
     float w=flower>.5?(y>.84?3.2:.35):(1.-y*.88);
@@ -128,18 +130,19 @@ const grassMat = new THREE.ShaderMaterial({
     float push=(1.-smoothstep(.15,1.3,dl))*step(abs(uPlayer.y-p.y),2.2);
     p.xz+=dp/max(dl,.01)*push*bend*1.1;p.y-=push*bend*.5;
     vec3 base=pow(m.rgb,vec3(2.2))*(.7+.55*r2);
+    base=mix(base,vec3(.42,.3,.09)*(.8+.4*r2),dry*.75);
     vec3 fc=fract(r1*7.)<.3?vec3(.95,.35,.55):fract(r1*7.)<.55?vec3(.95,.92,.85):fract(r1*7.)<.8?vec3(.95,.72,.15):vec3(.55,.4,.95);
     vCol=mix(base*.3,base*1.15,y);if(flower>.5&&y>.82)vCol=fc;
     vY=y;vN=normalize(vec3(fw.x*.5,1.,fw.y*.5));
     vec4 mv=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
     if(alive<.5)gl_Position=vec4(0.,0.,-2.,1.);
-    float fd=length(mv.xyz);vFog=1.-exp(-uFogD*uFogD*fd*fd);
+    vWP=p;
     vTrans=pow(max(dot(normalize(p-cameraPosition),uSun),0.),4.);
   }`,
-  fragmentShader: `uniform vec3 uSun,uSunCol,uAmb,uFogCol;uniform float uSnow;varying vec3 vCol,vN;varying float vY,vFog,vTrans;
+  fragmentShader: `uniform vec3 uSun,uSunCol,uAmb,uFogCol;uniform float uSnow,uFogD;varying vec3 vCol,vN,vWP;varying float vY,vTrans;${GLSL_FOGFN}
   void main(){float nl=max(dot(vN,uSun),0.);vec3 c=vCol*(uSunCol*(nl*.85+.15)*(.35+.65*vY)+uAmb*1.1)+vCol*uSunCol*vTrans*vY*1.2;
     c=mix(c,vec3(.8,.82,.86)*(uAmb+uSunCol*.4),uSnow*vY*.7);
-    c=mix(c,uFogCol,vFog);gl_FragColor=vec4(c,1.);
+    c=applyFog(c,vWP,uFogCol,uFogD);gl_FragColor=vec4(c,1.);
     #include <tonemapping_fragment>
     #include <encodings_fragment>
   }`
@@ -153,11 +156,11 @@ function setGrass(q) {
 qualityHooks.push(setGrass);
 
 /* ---------------- water ---------------- */
-const waterU = { uH: { value: HTEX }, uTime: { value: 0 }, uSun: { value: new V3() }, uSunCol: { value: new THREE.Color() }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uFogCol: { value: new THREE.Color() }, uFogD: { value: .002 }, uRain: { value: 0 } };
+const waterU = { uFogSun: FOGU.uFogSun, uFogSunCol: FOGU.uFogSunCol, uFogH: FOGU.uFogH, uH: { value: HTEX }, uTime: { value: 0 }, uSun: { value: new V3() }, uSunCol: { value: new THREE.Color() }, uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uAmb: { value: new THREE.Color() }, uFogCol: { value: new THREE.Color() }, uFogD: { value: .002 }, uRain: { value: 0 } };
 const waterMat = new THREE.ShaderMaterial({
   uniforms: waterU, transparent: true, depthWrite: false,
   vertexShader: 'varying vec3 vWP;void main(){vec4 w=modelMatrix*vec4(position,1.);vWP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
-  fragmentShader: `uniform float uTime,uFogD,uRain;uniform vec3 uSun,uSunCol,uZen,uHor,uAmb,uFogCol;varying vec3 vWP;${GLSL_VN}${GLSL_TH}
+  fragmentShader: `uniform float uTime,uFogD,uRain;uniform vec3 uSun,uSunCol,uZen,uHor,uAmb,uFogCol;varying vec3 vWP;${GLSL_VN}${GLSL_TH}${GLSL_FOGFN}
   float wv(vec2 q){return vn2(q*.32+vec2(uTime*.11,uTime*.05))*.6+vn2(q*1.05-vec2(uTime*.19,-uTime*.14))*.3+vn2(q*3.4+uTime*.45)*(.1+uRain*.25);}
   void main(){vec2 p=vWP.xz;float e=.12;float h0=wv(p);vec3 n=normalize(vec3(-(wv(p+vec2(e,0.))-h0)/e*.4,1.,-(wv(p+vec2(0.,e))-h0)/e*.4));
     vec3 V=normalize(cameraPosition-vWP);float fres=.02+.98*pow(1.-max(dot(n,V),0.),5.);
@@ -169,7 +172,7 @@ const waterMat = new THREE.ShaderMaterial({
     float foam=(1.-smoothstep(0.,.7,depth))*smoothstep(.5,.78,vn2(p*2.2+uTime*.35));
     c=mix(c,(uAmb+uSunCol*.6)*.9,foam*.75);
     float a=mix(.3,.95,smoothstep(0.,2.8,depth));a=max(a,fres*.92);a=max(a,foam);
-    float fd=length(vWP-cameraPosition);c=mix(c,uFogCol,1.-exp(-uFogD*uFogD*fd*fd));
+    c=applyFog(c,vWP,uFogCol,uFogD);
     gl_FragColor=vec4(c,a);
     #include <tonemapping_fragment>
     #include <encodings_fragment>
@@ -183,6 +186,7 @@ function leafCanvas(kind) {
   return canvasTex(256, 256, (x, w, h) => {
     x.clearRect(0, 0, w, h);
     const leaf = (px, py, l, wd, a, colr) => { x.save(); x.translate(px, py); x.rotate(a); x.fillStyle = colr; x.beginPath(); x.ellipse(0, 0, l, wd, 0, 0, Math.PI * 2); x.fill(); x.strokeStyle = 'rgba(0,0,0,.15)'; x.lineWidth = .7; x.beginPath(); x.moveTo(-l, 0); x.lineTo(l, 0); x.stroke(); x.restore(); };
+    const blob = (c1, c2) => { for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * w * .3; const g = x.createRadialGradient(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r, 2, w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r, w * .16); g.addColorStop(0, c1); g.addColorStop(.7, c2); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); } };
     const inDisk = () => { const a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * w * .44; return [w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r]; };
     if (kind === 'pine') {
       for (let b = 0; b < 5; b++) { const y0 = 40 + b * 40; x.strokeStyle = '#3a2a1e'; x.lineWidth = 2; x.beginPath(); x.moveTo(10, y0); x.lineTo(w - 10, y0 + rand(-6, 6)); x.stroke();
@@ -190,20 +194,24 @@ function leafCanvas(kind) {
     } else if (kind === 'bamboo') {
       for (let i = 0; i < 26; i++) { const g = 120 + Math.random() * 60; leaf(rand(30, w - 30), rand(30, h - 30), rand(32, 50), rand(5, 8), rand(-.6, .6) + (i % 2 ? .5 : -.5), `rgb(${g * .55},${g},${g * .4})`); }
     } else if (kind === 'blossom') {
+      blob('rgba(236,170,190,1)', 'rgba(200,130,150,.9)');
       for (let i = 0; i < 40; i++) { const [px, py] = inDisk(); leaf(px, py, rand(7, 11), rand(3.5, 5), rand(0, 6), `rgb(${70 + rand(0, 30)},${110 + rand(0, 40)},${50})`); }
       for (let i = 0; i < 160; i++) { const [px, py] = inDisk(); const s = rand(4, 7); const pk = Math.random(); x.fillStyle = pk < .6 ? `rgb(250,${190 + rand(0, 30)},${205 + rand(0, 25)})` : pk < .9 ? 'rgb(255,232,240)' : 'rgb(236,150,180)';
         for (let p = 0; p < 5; p++) { const a = p / 5 * 6.28; x.beginPath(); x.ellipse(px + Math.cos(a) * s * .55, py + Math.sin(a) * s * .55, s * .55, s * .38, a, 0, 6.28); x.fill(); } x.fillStyle = '#e8c060'; x.fillRect(px - 1, py - 1, 2, 2); }
     } else if (kind === 'maple') {
+      blob('rgba(190,70,30,1)', 'rgba(150,45,20,.9)');
       const pal = ['#c8361f', '#e0582a', '#e88a2c', '#f0b23a', '#a82418', '#d9471f'];
       for (let i = 0; i < 70; i++) { const [px, py] = inDisk(); const s = rand(9, 14); x.fillStyle = pal[i % pal.length]; x.save(); x.translate(px, py); x.rotate(rand(0, 6.28));
         for (let p = 0; p < 5; p++) { const a = p / 5 * 6.28 - 1.57; x.beginPath(); x.ellipse(Math.cos(a) * s * .45, Math.sin(a) * s * .45, s * .5, s * .2, a, 0, 6.28); x.fill(); } x.restore(); }
     } else {
+      blob('rgba(60,100,40,1)', 'rgba(40,75,30,.9)');
       for (let i = 0; i < 90; i++) { const [px, py] = inDisk(); const g = 80 + Math.random() * 70; leaf(px, py, rand(10, 16), rand(5, 8), rand(0, 6.28), `rgb(${g * .45},${g},${g * .35})`); }
     }
   });
 }
 const WINDU = { uTime: { value: 0 }, uWindS: { value: .5 } };
 function windify(mat, k, flutter) {
+  mat.customProgramCacheKey = () => 'wind' + k + '|' + !!flutter;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = WINDU.uTime; sh.uniforms.uWindS = WINDU.uWindS;
     sh.vertexShader = 'uniform float uTime,uWindS;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -222,8 +230,8 @@ function windify(mat, k, flutter) {
 const LEAF = {};
 for (const k of ['broad', 'blossom', 'maple', 'pine', 'bamboo']) {
   const map = leafCanvas(k);
-  LEAF[k] = { map, mat: windify(new THREE.MeshStandardMaterial({ map, alphaTest: .45, side: THREE.DoubleSide, roughness: .78, metalness: 0 }), 1, true),
-    depth: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: .45 }) };
+  LEAF[k] = { map, mat: windify(new THREE.MeshStandardMaterial({ map, alphaTest: .38, side: THREE.DoubleSide, roughness: .78, metalness: 0 }), 1, true),
+    depth: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: .38 }) };
 }
 const BARK = windify(new THREE.MeshStandardMaterial({ map: TEX.bark, roughness: .95 }), .35, false);
 const BAMBOO_BARK = windify(new THREE.MeshStandardMaterial({ map: TEX.birch, roughness: .6 }), 1, false);

@@ -222,9 +222,9 @@ function updateRegion(dt) { regionT -= dt; if (regionT > 0) return; regionT = .5
 const studio = new THREE.Scene(); studio.background = col('#14121c');
 const studioCam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, .05, 60);
 {
-  const key = new THREE.DirectionalLight(0xfff1e0, 2.6); key.position.set(2.5, 4, 3); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3, bottom: -1, near: .5, far: 12 }); key.shadow.bias = -.0005; studio.add(key);
-  const rim = new THREE.DirectionalLight(0x8fb8ff, 1.6); rim.position.set(-3, 2.5, -3); studio.add(rim);
-  studio.add(new THREE.HemisphereLight(0xcfd8ff, 0x2a2420, .6));
+  const key = new THREE.DirectionalLight(0xfff1e0, 1.5); key.position.set(2.5, 4, 3); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -2, right: 2, top: 3, bottom: -1, near: .5, far: 12 }); key.shadow.bias = -.0005; studio.add(key);
+  const rim = new THREE.DirectionalLight(0x8fb8ff, 1.1); rim.position.set(-3, 2.5, -3); studio.add(rim);
+  studio.add(new THREE.HemisphereLight(0xcfd8ff, 0x2a2420, .35));
   const floor = new THREE.Mesh(new THREE.CircleGeometry(2.6, 64), new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (x, w, h) => { const g = x.createRadialGradient(128, 128, 10, 128, 128, 128); g.addColorStop(0, '#5a5048'); g.addColorStop(.7, '#2a2420'); g.addColorStop(1, '#14121c'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(233,196,106,.35)'; x.lineWidth = 2; x.beginPath(); x.arc(128, 128, 96, 0, 6.28); x.stroke(); }), roughness: .8 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; studio.add(floor);
   const back = new THREE.Mesh(new THREE.SphereGeometry(14, 32, 16), new THREE.MeshBasicMaterial({ side: THREE.BackSide, map: canvasTex(64, 256, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#0e0d16'); g.addColorStop(.45, '#2a2a3e'); g.addColorStop(.55, '#3a3040'); g.addColorStop(1, '#0e0d16'); x.fillStyle = g; x.fillRect(0, 0, w, h); }) })); studio.add(back);
@@ -279,7 +279,7 @@ $('crGo').onclick = () => {
   else startGame(false);
 };
 function updateCreator(dt) {
-  clockT += dt; if (rebuildT > 0) { rebuildT -= dt; if (rebuildT <= 0) rebuildPreview(); }
+  clockT += dt; renderer.toneMappingExposure = .78; raysPass.uniforms.uStr.value = 0; if (rebuildT > 0) { rebuildT -= dt; if (rebuildT <= 0) rebuildPreview(); }
   const c = creatorChar; if (!c) return; c.root.rotation.y = DAMP(c.root.rotation.y, .35 + creatorSpin, 8, dt);
   c.update(dt, { speed: 0, phase: 0, time: clockT, vel: _zero });
   const face = creatorView === 'face', H = c.height; const ty = face ? H * .93 : H * .55, dist = face ? 1.15 : creatorZoom;
@@ -338,7 +338,7 @@ function startGame(cont) {
   dayT = S.day || .36; const sh = SHRINES.find(s => s.id === S.lastShrine) || SHRINES[0];
   if (!cont) { P.pos.set(0, terrainH(0, 236), 236); P.facing = Math.PI; cam.yaw = Math.PI; } else P.pos.set(sh.x + 3, terrainH(sh.x + 3, sh.z + 3), sh.z + 3);
   P.hp = maxHP(); P.qi = maxQi(); P.sta = maxSta(); P.gourd = S.gourdMax; P.dead = false; P.action = null; P.flying = false; P.meditating = false; P.vel.set(0, 0, 0); P.vy = 0;
-  buildPlayer(); for (const c of crystals) c.mesh.visible = !S.crystals[c.id]; populate(); updateLost(); hideBoss();
+  buildPlayer(); patchAllFog(); for (const c of crystals) c.mesh.visible = !S.crystals[c.id]; populate(); updateLost(); hideBoss();
   $('title').hidden = true; $('death').hidden = true; state = 'play'; menu = null; regionName = ''; writeSave();
   camera.position.copy(P.pos).add(new V3(0, 3, 6));
   if (!cont) { setTimeout(() => banner(S.look.name.toUpperCase(), 'Seek Elder Mo in Qingyun Village', null, 4200), 400); logMsg(isTouch ? 'Left stick to move, drag the right side to look.' : 'Click to capture the mouse. Esc pauses, P for photo mode.'); }
@@ -349,6 +349,7 @@ const existing = loadSave(); if (existing) $('btnContinue').hidden = false;
 $('btnContinue').onclick = () => { initAudio(); S = loadSave() || freshSave(); if (!S.created) { openCreator('new'); return; } startGame(true); };
 $('btnNew').onclick = () => { initAudio(); S = freshSave(); openCreator('new'); };
 $('btnHelp').onclick = () => { $('title').hidden = true; menu = 'pause'; state = 'titlehelp'; $('pause').hidden = false; renderSettings(); setPauseTab('controls'); $('btnResume').textContent = 'Back'; };
-setWeather('clear'); applyQuality(); refreshEnv();
+setWeather('cloudy'); WEATHER.cover = .55; WEATHER.mist = .35; dayT = .705; applyQuality(); refreshEnv(); patchAllFog();
+setInterval(() => { if (state === 'play' || state === 'title') patchAllFog(); }, 3000);
 window.__game = { P, S: () => S, enemies, startGame, openCreator, update, setState: v => state = v, cam, WEATHER, setWeather };
 requestAnimationFrame(frame);

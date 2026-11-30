@@ -36,7 +36,7 @@ function actDef(name) {
 let PC = null;
 function buildPlayer() {
   if (PC) { PC.removeFrom(scene); PC.dispose(); }
-  PC = buildCharacter(S.look, { drawn: false }); PC.addTo(scene); PC.root.position.copy(P.pos);
+  PC = buildCharacter(S.look, { drawn: false }); PC.addTo(scene); patchAllFog(PC.root); for (const r of PC.ribbons) patchFog(r.mesh.material); PC.root.position.copy(P.pos);
   const a = AURA_COLORS[S.look.aura] || 0x7fd8ff; auraCol.setHex(a);
   for (const w of [PC.weaponR, PC.weaponL]) if (w) { w.userData.metal.emissive = col('#000000'); }
 }
@@ -61,9 +61,9 @@ function regionLook(x, z, seed) {
     weapon: p(['jian', 'saber', 'spear', 'saber']), blade: '#a9b0b8', tassel: pal[2], sheath: 'back', facial: r() < .3 ? 'stubble' : 'none' });
 }
 const EDEF = {
-  wolf: { name: 'Spirit Wolf', hp: 60, dmg: 10, speed: 7.5, aggro: 24, radius: .8, height: 1.5, stones: 16, cult: 6, posture: 55, build: () => makeWolf('#8a95a8', '#7ff3ff', 1), attacks: [{ type: 'melee', range: 2.4, windup: .55, recover: .7, dmg: 1, lunge: 7, w: 1 }] },
-  fox: { name: 'Ember Fox Spirit', hp: 70, dmg: 12, speed: 8.5, aggro: 24, radius: .8, height: 1.5, stones: 20, cult: 8, posture: 55, build: () => makeWolf('#d2602c', '#ffe066', 3, .9), attacks: [{ type: 'melee', range: 2.4, windup: .5, recover: .6, dmg: 1, lunge: 8, w: 2 }, { type: 'proj', range: 16, windup: .7, recover: .9, dmg: .8, count: 1, spread: 0, speed: 18, color: 0xff7a3d, w: 1 }] },
-  frostwolf: { name: 'Frostfang Wolf', hp: 90, dmg: 14, speed: 8, aggro: 26, radius: .9, height: 1.6, stones: 24, cult: 10, posture: 70, build: () => makeWolf('#e6eef6', '#3cc8ff', 1, 1.15), attacks: [{ type: 'melee', range: 2.6, windup: .55, recover: .6, dmg: 1, lunge: 8, w: 1 }] },
+  wolf: { name: 'Spirit Wolf', hp: 60, dmg: 10, speed: 7.5, aggro: 24, radius: .8, height: 1.5, stones: 16, cult: 6, posture: 55, build: () => makeWolf('#5d6270', '#7ff3ff', 1), attacks: [{ type: 'melee', range: 2.4, windup: .55, recover: .7, dmg: 1, lunge: 7, w: 1 }] },
+  fox: { name: 'Ember Fox Spirit', hp: 70, dmg: 12, speed: 8.5, aggro: 24, radius: .8, height: 1.5, stones: 20, cult: 8, posture: 55, build: () => makeWolf('#a8461c', '#ffe066', 3, .9), attacks: [{ type: 'melee', range: 2.4, windup: .5, recover: .6, dmg: 1, lunge: 8, w: 2 }, { type: 'proj', range: 16, windup: .7, recover: .9, dmg: .8, count: 1, spread: 0, speed: 18, color: 0xff7a3d, w: 1 }] },
+  frostwolf: { name: 'Frostfang Wolf', hp: 90, dmg: 14, speed: 8, aggro: 26, radius: .9, height: 1.6, stones: 24, cult: 10, posture: 70, build: () => makeWolf('#b9c4cf', '#3cc8ff', 1, 1.15), attacks: [{ type: 'melee', range: 2.6, windup: .55, recover: .6, dmg: 1, lunge: 8, w: 1 }] },
   bandit: { name: 'Rogue Cultivator', hp: 110, dmg: 14, speed: 5.5, aggro: 22, radius: .6, height: 1.9, stones: 30, cult: 12, posture: 80, human: true, attacks: [{ type: 'melee', range: 2.8, windup: .6, recover: .6, dmg: 1, lunge: 5, w: 3 }, { type: 'proj', range: 18, windup: .8, recover: .9, dmg: .9, count: 1, spread: 0, speed: 22, color: 0xb06dff, w: 1 }] },
   golem: { name: 'Stone Sentinel', hp: 300, dmg: 24, speed: 3.4, aggro: 20, radius: 1.5, height: 4.2, stones: 70, cult: 25, posture: 220, build: makeGolem, attacks: [{ type: 'melee', range: 3.8, windup: .95, recover: 1, dmg: 1, lunge: 3, w: 2 }, { type: 'aoe', range: 5, windup: 1.2, recover: 1.2, dmg: 1.3, radius: 6, center: 'self', w: 1 }] },
   foxboss: { boss: true, id: 'fox', name: 'Huli Jing, the Crimson Fox Empress', hp: 950, dmg: 22, speed: 7.5, aggro: 30, radius: 1.1, height: 2.9, stones: 900, cult: 250, posture: 420,
@@ -345,7 +345,7 @@ function updateEnemy(e, dt) {
   if (e.dead) { e.deadT += dt; if (e.deadT < 3) { if (e.model.kind === 'serpent') { e.model.segs.forEach(s => s.position.y -= dt * 1.5); e.model.head.position.y -= dt * 1.5; } else { e.model.root.rotation.z = Math.min(Math.PI / 2, e.deadT * 2.5); if (e.deadT > 1.2) e.model.root.position.y -= dt * 1.2; } } else e.model.setVisible(false); return; }
   if (!near && e.state === 'idle' && !e.boss) return;
   e.atkCd -= dt; e.flash -= dt; e.showBar -= dt; e.postureT -= dt; if (e.postureT <= 0 && e.state !== 'broken') e.posture = Math.max(0, e.posture - e.maxPosture * .12 * dt);
-  let moveSp = 0, tgt = null; const a = e.atk; const targetable = !P.dead && !(trib && !e.boss);
+  let moveSp = 0, tgt = null; let a = e.atk; const targetable = !P.dead && !(trib && !e.boss);
   switch (e.state) {
     case 'idle': e.wanderT -= dt; if (e.wanderT <= 0) { e.wanderT = rand(3, 7); e.wander.set(e.home.x + rand(-8, 8), 0, e.home.z + rand(-8, 8)); } if (!e.boss && Math.hypot(e.wander.x - e.pos.x, e.wander.z - e.pos.z) > 1.5) { tgt = e.wander; moveSp = e.speed * .3; }
       if (targetable && d < e.d.aggro && Math.abs(P.pos.y - e.pos.y) < 12) { if (e.boss && e.d.id === 'immortal' && ['fox', 'ape', 'serpent'].filter(k => S.bosses[k]).length < 3) break; e.state = 'chase'; e.aggroed = true; if (e.boss) { showBoss(e); banner(e.d.name.split(',')[0], e.d.name.split(', ')[1] || '', '#ff8f8f', 2600); SFX.gong(); } }
@@ -369,6 +369,7 @@ function updateEnemy(e, dt) {
       if (Math.hypot(e.pos.x - e.home.x, e.pos.z - e.home.z) < 2) { e.state = 'idle'; e.hp = e.maxHp; e.phase = 1; e.speed = e.d.speed; e.aggroed = false; e.posture = 0; }
       if (targetable && d < e.d.aggro * .6 && Math.hypot(P.pos.x - e.home.x, P.pos.z - e.home.z) < 45) e.state = 'chase'; break;
   }
+  a = e.atk;
   const ox = e.pos.x, oz = e.pos.z;
   if (tgt && moveSp > 0) { const dx = tgt.x - e.pos.x, dz = tgt.z - e.pos.z, l = Math.hypot(dx, dz); if (l > .01) { e.pos.x += dx / l * moveSp * dt; e.pos.z += dz / l * moveSp * dt; } enemyFace(e, tgt.x, tgt.z, dt, 6); e.moveAmt = DAMP(e.moveAmt, moveSp / 6, 8, dt); } else if (e.state !== 'chase') e.moveAmt = DAMP(e.moveAmt, 0, 8, dt);
   e.pos.addScaledVector(e.knock, dt); e.knock.multiplyScalar(Math.exp(-dt * 6));

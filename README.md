@@ -59,3 +59,14 @@ python3 -m unittest tests.test_jarvis tests.test_deadspace -v
 ## Not yet included
 
 Speech input (microphone), wake word, and device control (smart home, app launching). These need extra dependencies and platform-specific setup; they can be added as separate modules without changing the core.
+
+## Azure Dao: open-world cultivation game
+
+`cultivation/index.html` is a browser game in one file (Three.js from a CDN, no build step). It is an original anime-style xianxia action RPG: you explore an open world, cultivate, and fight through stamina-based, dodge-timed combat. Open the file in a desktop browser, or serve the folder (`python3 -m http.server -d cultivation`) and visit `http://localhost:8000`.
+
+- **Open world:** a 1.4 km map of procedural terrain with five regions: Qingyun Village, Azure Mirror Lake, Crimson Maple Vale, Whispering Bamboo Sea, Frostveil Peaks and Mount Tianque. It also has floating isles, a day/night cycle, a minimap, a compass and a world map (M).
+- **Cultivation:** meditate (C) to gain cultivation, and do it beside a spirit spring for much faster gains. When the bar is full, press B to face a Heavenly Tribulation: dodge the lightning to break through to the next realm. The realms are Qi Condensation, Foundation Establishment, Core Formation, Nascent Soul, Soul Transformation and True Immortal. Breakthroughs unlock Thunder Palm, a triple jump, Sword Flight (F) and Heavenly Sword Rain.
+- **Combat:** a light combo (left click), heavy stance-breaking strikes (right click), rolls with invincibility frames (tap Shift or press Q), lock-on (T), a stamina bar and a healing Jade Gourd (R).
+- **Progression:** Lotus Shrines act as checkpoints with rest, attribute tempering and fast travel. Spirit stones drop when you die and can be reclaimed from that spot. Three Calamity Beast bosses each guard a Heaven Seal, and the Fallen Immortal waits at the summit.
+- **Movement:** sprint, double jump, glide (hold Space), and run across water while sprinting.
+- Touch controls appear on phones and tablets. Progress saves to `localStorage`.

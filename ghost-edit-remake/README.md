@@ -1,6 +1,6 @@
 # Ghost edit remake
 
-A copy of the uploaded Ghost (MW2) edit, frame for frame: same 1080x1080 30fps canvas, same cut times, same flashes and grade, and the original song. The original intro is kept, and your 5 clips fill the other slots. The whole 5.73s sequence plays twice, just like the original. The black tail at the end now holds a glowing **r3kol** outro, and r3kol is watermarked on every clip of yours.
+A copy of the uploaded Ghost (MW2) edit, frame for frame: same 1080x1080 canvas, now 60fps (sources motion-interpolated up), same cut times, same flashes and grade, and the original song. The original intro is kept, and your 5 clips fill the other slots. The whole 5.73s sequence plays twice, just like the original. The black tail at the end now holds a glowing **r3kol** outro, and r3kol is watermarked on every clip of yours.
 
 ## Timeline (one loop; it repeats from 5.73s)
 
@@ -27,7 +27,7 @@ Pick clips that match the slot: close face/mask shots for A, C and D, action (a 
 
 Clips shorter than their slot are slowed down with motion interpolation (Twixtor-style) to fill it.
 
-## Itachi version (`itachi_remake.mp4`)
+## Itachi version (`itachi_remake_60fps.mp4`)
 
 | Slot | Loop 1 | Loop 2 |
 |---|---|---|

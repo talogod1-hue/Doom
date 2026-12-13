@@ -64,6 +64,20 @@ def punch(dur):
             "tmix=frames=3")
 
 
+def probe_dur(path):
+    return float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                          "-of", "csv=p=0", path]).decode().strip())
+
+
+def stretch(path, start, dur):
+    # clip shorter than the slot: slow it down with motion interpolation (Twixtor-style)
+    avail = probe_dur(path) - start
+    if avail >= dur:
+        return ""
+    k = dur / avail * 1.02
+    return f"setpts=PTS*{k:.4f},minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,"
+
+
 def slot_filter(name, x, dur):
     if name == "A":
         f = base(x, 0.10) + "," + MONO
@@ -85,9 +99,11 @@ def slot_filter(name, x, dur):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("original")
-    ap.add_argument("clips", nargs=5)
+    ap.add_argument("clips", nargs="+", help="5 clips (reused in both loops) or 10 (A-E loop 1, then A-E loop 2)")
     ap.add_argument("-o", "--out", default="ghost_remake.mp4")
     a = ap.parse_args()
+    if len(a.clips) not in (5, 10):
+        ap.error("give 5 or 10 clips")
     tmp = tempfile.mkdtemp(prefix="remake_")
     enc = ["-c:v", "libx264", "-crf", "16", "-preset", "medium", "-pix_fmt", "yuv420p", "-an"]
 
@@ -98,15 +114,15 @@ def main():
         run(["ffmpeg", "-y", "-v", "error", "-ss", f"{off:.6f}", "-i", a.original,
              "-t", f"{INTRO_END:.6f}", "-vf", f"fps={FPS}", *enc, intro])
         parts.append(intro)
-        for (name, s, e), spec in zip(SLOTS, a.clips):
+        for (name, s, e), spec in zip(SLOTS, a.clips[5 * loop:5 * loop + 5] if len(a.clips) == 10 else a.clips):
             path, start, x = parse(spec)
             dur = e - s
             out = os.path.join(tmp, f"{name}{loop}.mp4")
-            vf = slot_filter(name, x, dur)
+            vf = stretch(path, start, dur) + slot_filter(name, x, dur)
             vf += (",drawtext=fontfile=%s:text='r3kol':fontsize=30:fontcolor=white@0.55:"
                    "x=(w-tw)/2:y=h*0.80" % FONT)
             run(["ffmpeg", "-y", "-v", "error", "-ss", str(start), "-i", path, "-t", f"{dur:.6f}",
-                 "-filter_complex", f"[0:v]{vf},trim=duration={dur:.6f}[v]", "-map", "[v]",
+                 "-filter_complex", f"[0:v]setpts=PTS-STARTPTS,{vf},trim=duration={dur:.6f}[v]", "-map", "[v]",
                  *enc, out])
             parts.append(out)
 
